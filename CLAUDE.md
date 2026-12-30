@@ -20,9 +20,12 @@ Full context, decisions and roadmap: `Medellin_Rental_Intelligence_Project_Conte
 
 ## Bronze rules
 
-- Snapshots are immutable: insert-only `MERGE` on `(_run_id, _source_record_id)`.
+- Tables are insert-only: `MERGE` on `(_run_id, _source_record_id)` without an update clause.
+- Load strategy depends on whether a repeated row adds information:
+  - Full snapshot per run (listings, GeoMedellín): a repeated listing proves the offer was still published.
+  - Incremental (Aptologia neighborhoods): insert only records that differ from their latest stored version by `_payload_hash`. Zero records written is a valid `SUCCESS`.
 - Save the raw JSON before transforming. Use explicit schemas, UTC timestamps and SHA-256 payload hashes.
-- Register both `SUCCESS` and `FAILED` runs in `bronze.ingestion_runs`.
+- Register both `SUCCESS` and `FAILED` runs in `bronze.ingestion_runs`, using `audited_stage` and `register_run` from Utilities.
 - Do not fix data problems in Bronze; they belong to Silver.
 - Reference implementation: `01_bronze_ingestion/01_aptologia/02_Aptologia_Neighborhoods_Ingestion.ipynb`.
 
@@ -33,6 +36,8 @@ Full context, decisions and roadmap: `Medellin_Rental_Intelligence_Project_Conte
 - Join neighborhoods to communes on `limitecomunacorregimientoid = codigo`, never on `objectid`.
 - Codes are strings: they have leading zeros and values such as `Inst_15`.
 - Classify special records (`Inst_*`, `AE4`, `SN01`, `SN02`); do not delete them.
+- Listing changes are detected in Silver (SCD Type 2) with a hash of business attributes. Do not use `_payload_hash`: it includes `ultima_revision`.
+- A listing missing from a run is not necessarily inactive: each run is a partial sample.
 - Do not invent business rules or impute missing values without evidence.
 
 ## Git workflow
@@ -43,13 +48,14 @@ Full context, decisions and roadmap: `Medellin_Rental_Intelligence_Project_Conte
 
 ## Status (2026-12-30)
 
-- Done, according to the user's runs: Aptologia listings sample (112 rows), Aptologia neighborhood statistics (568 rows, 246 distinct neighborhoods, snapshot 2026-11-07), GeoMedellín neighborhoods (271) and communes (23).
+- Done, according to the user's runs: Aptologia listings (3,547 listings with 50 pages per type), Aptologia neighborhood statistics (568 rows, 246 distinct neighborhoods, snapshot 2026-11-07; incremental load confirmed), GeoMedellín neighborhoods (271) and communes (23).
+- In progress: general review of all Bronze notebooks.
 - Next: `silver.neighborhoods` and `silver.communes`.
 
 ## Known issues
 
-- Listings notebook: `MERGE` updates matched rows, and its `%run` path is probably wrong.
-- Listings API returns 24 records per page even when `limit=50`.
+- Aptologia `/avisos` returns up to 24 records per page even when `limit=50`, only pages 0 to 200 are valid (later pages silently return page 0), and `hay_mas` is unreliable.
+- Aptologia listings have many missing neighborhoods (71 of 216 in a local test on 2026-12-30), broken casing (`BeléN`) and places outside Medellín (`Rionegro`). Handle in Silver.
 - GeoMedellín notebooks do not register failed runs.
 - Aptologia `/barrios` still returned snapshot 2026-11-07 on 2026-12-30, although its website says data updates nightly. Clarify before scheduling.
 - Aptologia license: the website states CC BY 4.0, the API returns `© Aptologia`. Confirm with them before publishing the dashboard.

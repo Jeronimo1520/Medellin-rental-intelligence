@@ -519,8 +519,16 @@ En los procesos Bronze implementados, el `MERGE` se realiza por:
 
 ### 8.6 Immutable Bronze snapshots
 
-Los registros de una ejecución ya persistida no se actualizan. Una nueva
-extracción genera otro snapshot.
+Los registros de una ejecución ya persistida no se actualizan. Las tablas
+Bronze solo reciben inserciones, con una de estas estrategias:
+
+-   **Snapshot completo (anuncios de Aptología, GeoMedellín):** cada
+    ejecución guarda todo lo observado. En los anuncios, una fila repetida
+    es evidencia de que la oferta seguía publicada.
+-   **Incremental (estadísticas por barrio de Aptología):** cada registro
+    ya trae su fecha de snapshot, así que solo se insertan los nuevos o
+    los que difieren de su última versión guardada. Una ejecución sin
+    novedades es exitosa y escribe cero registros.
 
 ### 8.7 Explicit schemas
 
@@ -577,6 +585,26 @@ Los datos describen ofertas publicadas en la fuente, no necesariamente
 contratos celebrados ni precios finales de transacción.
 
 ### 9.2 Ingesta de anuncios
+
+**Actualización del 30 de diciembre de 2026:** el notebook se rediseñó con
+paginación controlada y se ejecutó con 50 páginas por tipo de inmueble,
+con 3.547 anuncios. Los resultados detallados de esta sección
+corresponden a la prueba inicial de 112 registros.
+
+Comportamiento observado en la API:
+
+-   Entrega hasta 24 anuncios por página, aunque se solicite un `limit`
+    de 50.
+-   Solo son válidas las páginas 0 a 200. Desde la 201 devuelve de nuevo
+    la página 0, sin error.
+-   `hay_mas` puede ser `true` aunque no haya más resultados, y pueden
+    aparecer páginas vacías intermedias.
+-   Los anuncios se ordenan del más nuevo al más antiguo. El total
+    reportado fue de unos 84.300 apartamentos, 11.800 casas y 4.100
+    apartaestudios.
+
+Por tanto, cada ejecución es una muestra de anuncios recientes. El valor
+predeterminado es de 50 páginas por tipo de inmueble.
 
 Notebook:
 
@@ -690,12 +718,22 @@ target._run_id = source._run_id
 AND target._source_record_id = source._source_record_id
 ```
 
+El `MERGE` solo inserta. Un cambio en un anuncio aparece como una fila
+nueva en una ejecución posterior, con el mismo `listing_id`. Dentro de una
+ejecución se conserva una sola fila por anuncio.
+
 ### 9.4 Ingesta de estadísticas por barrio
 
 **Estado al 30 de diciembre de 2026:** ejecutada en Databricks por el
 usuario. La tabla contiene 568 filas y 246 barrios distintos. Cada fila
-representa un barrio, un tipo de inmueble y una fecha de snapshot dentro
-de una ejecución; por eso un barrio puede aparecer hasta tres veces.
+representa un barrio, un tipo de inmueble y una fecha de snapshot; por eso
+un barrio puede aparecer hasta tres veces por fecha.
+
+**Carga incremental:** implementada el mismo día y validada en Databricks:
+una nueva ejecución no duplicó los barrios. Cada registro se compara con su última versión guardada
+mediante `_source_record_id` y `_payload_hash`, y solo se insertan los
+nuevos o modificados. Si Aptología corrige una fecha ya guardada, se
+conservan ambas versiones y Silver debe usar la más reciente.
 
 Notebook:
 

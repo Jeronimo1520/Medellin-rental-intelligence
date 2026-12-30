@@ -450,6 +450,10 @@ metadatos específicos.
 
 ### 7.3 Auditoría de ingestas
 
+El notebook `00_Bronze_Setup` crea esta tabla junto con el catálogo, el
+esquema y el Volume. Debe ejecutarse una vez por entorno, antes de
+cualquier ingesta.
+
 Tabla:
 
 ``` text
@@ -522,9 +526,14 @@ En los procesos Bronze implementados, el `MERGE` se realiza por:
 Los registros de una ejecución ya persistida no se actualizan. Las tablas
 Bronze solo reciben inserciones, con una de estas estrategias:
 
--   **Snapshot completo (anuncios de Aptología, GeoMedellín):** cada
-    ejecución guarda todo lo observado. En los anuncios, una fila repetida
-    es evidencia de que la oferta seguía publicada.
+-   **Snapshot completo (anuncios de Aptología):** cada ejecución guarda
+    todo lo observado. Una fila repetida es evidencia de que la oferta
+    seguía publicada.
+-   **Snapshot completo solo si hay cambios (GeoMedellín):** se compara el
+    conjunto recibido con el último snapshot guardado. Si algún registro
+    es nuevo, cambió o desapareció, se guarda el conjunto completo; si no,
+    no se inserta nada. Cada `_run_id` guardado es un mapa completo y
+    Silver debe usar el más reciente.
 -   **Incremental (estadísticas por barrio de Aptología):** cada registro
     ya trae su fecha de snapshot, así que solo se insertan los nuevos o
     los que difieren de su última versión guardada. Una ejecución sin
@@ -884,6 +893,13 @@ Las capas contienen geometrías poligonales de ArcGIS
 (`esriGeometryPolygon`) con anillos (`rings`).
 
 ### 10.2 Ingesta de barrios
+
+**Actualización del 30 de diciembre de 2026:** los notebooks de barrios y
+de comunas se rediseñaron con controles que detienen la carga, auditoría
+de fallos y persistencia solo cuando el mapa cambia. Las tablas y sus
+esquemas no cambian. El usuario validó ambos en Databricks. La
+exploración inicial de la fuente se retiró de los notebooks: sus hallazgos
+se resumen en esta sección y el código queda en el historial de Git.
 
 Notebook:
 
